@@ -17,3 +17,4 @@ local.properties
 
 # Archify local working files
 /.archify/
+/tmp/docbuild/
