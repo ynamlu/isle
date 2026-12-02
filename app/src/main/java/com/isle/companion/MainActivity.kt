@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +22,7 @@ import com.isle.companion.ui.screen.auth.AuthScreen
 import com.isle.companion.ui.screen.auth.LockScreen
 import com.isle.companion.ui.screen.splash.SplashScreen
 import com.isle.companion.ui.theme.IsleTheme
+import kotlinx.coroutines.delay
 
 /**
  * 应用主 Activity，承载 Compose 界面。
@@ -48,6 +50,13 @@ class MainActivity : ComponentActivity() {
                 val profile by container.userProfileRepository.profile
                     .collectAsState(initial = null)
 
+                // 冷启动至少展示一次品牌封面；旋转或返回前台不重复播放。
+                var introDone by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(900)
+                    introDone = true
+                }
+
                 // 账户删除后重新创建、或游客首次进入时，确保演示数据存在。
                 LaunchedEffect(account?.id, guest) {
                     if (account != null || guest) {
@@ -60,6 +69,9 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     when {
+                        // 冷启动先展示品牌封面
+                        !introDone -> SplashScreen()
+
                         // 还没有本地账户，也没有选择游客：先注册/登录
                         account == null && !guest -> AuthScreen(
                             repository = container.localAuthRepository,

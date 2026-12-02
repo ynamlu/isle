@@ -149,7 +149,7 @@
 
 ## 安装正式版
 
-从 [GitHub Release](https://github.com/ynamlu/isle/releases/tag/v2.3.6) 下载签名 APK。多数 Android 手机选 `arm64-v8a`，旧 32 位设备选 `armeabi-v7a`。首次打开可先体验本地功能，联网对话在“我的 → 模型服务”配置。
+从 [GitHub Release](https://github.com/ynamlu/isle/releases/tag/v2.3.7) 下载签名 APK。多数 Android 手机选 `arm64-v8a`，旧 32 位设备选 `armeabi-v7a`。首次打开可先体验本地功能，联网对话在“我的 → 模型服务”配置。
 
 ## 10 分钟极速复现
 
@@ -335,7 +335,7 @@ Isle/
 
 ## 测试与验证
 
-本节记录 v2.3.6 的构建与验证。
+本节记录 v2.3.7 的构建与验证。
 
 | 维度 | 手段 | 结果 |
 | --- | --- | --- |
@@ -399,7 +399,11 @@ docs/
 ## 仓库
 
 - GitHub：<https://github.com/ynamlu/isle>
-- 版本：`v2.3.6`（versionCode 19）
+- 版本：`v2.3.7`（versionCode 20）
+
+## v2.3.7 更新
+
+- 恢复冷启动品牌封面：至少展示 0.9 秒后再进入登录、锁屏或首页。
 
 ## v2.3.6 更新
 
