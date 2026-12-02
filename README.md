@@ -342,7 +342,7 @@ Isle/
 | 编译 | `assembleDebug` | BUILD SUCCESSFUL |
 | JVM | 安全路由、输出校验、密码、场景、URL、SSE、DTO | 60 项，其中 3 项联网用例跳过；57 项通过，0 项失败 |
 | 仪器 | 记忆隔离 + 端侧向量 | 2 tests，0 failures（真机） |
-| 真机 | CPH2747 / Android 17 | 开发者已完成手动试用 |
+| 真机 | 一加 15 / Android 17 | 开发者已完成手动试用 |
 | 公测 | 20 名同学安装使用 | v2.3.5–v2.3.6 期间，仅说明使用范围 |
 | 冷启动 | ADB 单次报告 | `TotalTime=566 ms` |
 | 模型直连 | OpenAI 兼容服务 | 按模型服务配置执行测试连接 |
