@@ -21,6 +21,7 @@ import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+from string import Template
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -432,74 +433,29 @@ def configure_styles(doc: Document) -> None:
 # cover + assets
 # --------------------------------------------------------------------------- #
 
-COVER_HTML = """<!doctype html>
-<html><head><meta charset="utf-8"><style>
-*{{margin:0;padding:0;box-sizing:border-box}}
-body{{width:794px;height:1123px;font-family:"PingFang SC","Hiragino Sans GB",sans-serif;
-background:radial-gradient(760px 560px at 88% 2%,rgba(58,196,197,.30),transparent 62%),
-radial-gradient(700px 560px at 2% 96%,rgba(92,116,214,.22),transparent 66%),
-linear-gradient(158deg,#071B33 0%,#05162A 44%,#072537 78%,#082C3E 100%);
-color:#EAF3FB;position:relative;overflow:hidden}}
-.grid{{position:absolute;inset:0;background-image:linear-gradient(to right,rgba(160,214,236,.06) 1px,transparent 1px),linear-gradient(to bottom,rgba(160,214,236,.06) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(120% 80% at 70% 30%,#000 20%,transparent 78%)}}
-.r{{position:absolute;border-radius:50%;border:1px solid rgba(126,226,214,.14)}}
-.r1{{width:820px;height:820px;right:-300px;top:-430px}}
-.r2{{width:1040px;height:1040px;right:-420px;top:-540px;border-color:rgba(126,226,214,.09)}}
-.wrap{{position:relative;padding:86px 78px;height:100%;display:flex;flex-direction:column}}
-.brand{{display:flex;align-items:center;gap:16px}}
-.brand img{{width:54px;height:54px;border-radius:15px;box-shadow:0 10px 26px rgba(0,0,0,.45)}}
-.brand b{{font-size:24px;letter-spacing:.18em}}
-.brand small{{display:block;font-size:9.5px;letter-spacing:.34em;color:rgba(190,222,238,.6);margin-top:5px}}
-.mid{{margin-top:190px}}
-.kicker{{font-size:12px;letter-spacing:.32em;color:#7FE3D2}}
-h1{{font-size:50px;font-weight:700;letter-spacing:.06em;margin-top:26px;line-height:1.25}}
-h1 span{{font-size:26px;font-weight:400;color:rgba(200,232,244,.6);margin-left:12px;letter-spacing:.1em}}
-.rule{{width:64px;height:3px;background:linear-gradient(90deg,#6FE6CE,rgba(111,230,206,0));margin:30px 0 26px;border-radius:3px}}
-.sub{{font-size:32px;font-weight:600;letter-spacing:.28em;color:#F2FAFD}}
-.meta{{margin-top:22px;font-size:12px;letter-spacing:.16em;color:rgba(170,205,222,.62)}}
-.bottom{{margin-top:auto}}
-.bottom .line{{height:1px;background:linear-gradient(90deg,rgba(127,227,210,.45),rgba(127,227,210,0));margin-bottom:20px}}
-.bottom p{{font-size:14px;letter-spacing:.1em;color:rgba(214,236,245,.78)}}
-.bottom small{{display:block;margin-top:10px;font-size:9px;letter-spacing:.3em;color:rgba(150,195,215,.45)}}
-</style></head><body>
-<div class="grid"></div><div class="r r2"></div><div class="r r1"></div>
-<div class="wrap">
-  <div class="brand"><img src="{icon}"><div><b>心屿</b><small>ISLE · EMOTIONAL SUPPORT</small></div></div>
-  <div class="mid">
-    <div class="kicker">参 赛 文 档</div>
-    <h1>{title}</h1>
-    <div class="rule"></div>
-    <div class="sub">{subtitle}</div>
-    <div class="meta">{date} · v{version}</div>
-  </div>
-  <div class="bottom">
-    <div class="line"></div>
-    <p>一座会记住你的心灵小岛</p>
-    <small>NATIVE ANDROID · EMOTIONAL SUPPORT</small>
-  </div>
-</div>
-</body></html>
-"""
+COVER_TINTS = ["#f2ddff", "#ffead6", "#def1ff", "#def7ed", "#fff1cc", "#ffe1eb"]
+
+
+def render_cover(png: Path, width: int, height: int, **fields: str) -> None:
+    template = Template(Path(__file__).with_name("cover.html").read_text(encoding="utf-8"))
+    fields.update(icon=(ROOT / "share/icon.png").as_uri(), art=(ROOT / "share/island.svg").as_uri())
+    page = png.with_suffix(".html")
+    page.write_text(template.substitute({k: html.escape(v) for k, v in fields.items()}), encoding="utf-8")
+    run_quiet([
+        str(CHROME), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+        "--force-device-scale-factor=2", f"--window-size={width},{height}",
+        f"--screenshot={png}", page.as_uri(),
+    ]).check_returncode()
 
 
 def build_cover(meta: dict[str, str], build_dir: Path) -> Path:
-    key = meta.get("subtitle", "doc")
+    key = meta["subtitle"]
+    number = next(i for i, spec in enumerate(DOCS) if key.replace(" ", "").startswith(spec["key"]))
     png = build_dir / f"cover-{key}.png"
-    out = build_dir / f"cover-{key}.jpg"
-    icon = (ROOT / "docs" / "心屿-新图标.png").resolve()
-    html_text = COVER_HTML.format(
-        icon=icon.as_uri(),
-        title=html.escape(meta.get("title", "心屿（Isle）")),
-        subtitle=html.escape(meta.get("subtitle", "")),
-        version=html.escape(meta.get("version", "").lstrip("v")),
-        date=html.escape(meta.get("date", "")),
-    )
-    html_path = build_dir / f"cover-{key}.html"
-    html_path.write_text(html_text, encoding="utf-8")
-    run_quiet([
-        str(CHROME), "--headless=new", "--disable-gpu", "--hide-scrollbars",
-        "--force-device-scale-factor=2", "--window-size=794,1123",
-        f"--screenshot={png}", html_path.as_uri(),
-    ])
+    out = png.with_suffix(".jpg")
+    render_cover(png, 794, 1123, layout="portrait", tint=COVER_TINTS[number],
+                 index=f"{number + 1:02} / {len(DOCS):02}", series="心屿 · 参赛文档",
+                 headline=key, caption=meta["title"], edition=f"{meta['date']} · {meta['version']}")
     with Image.open(png) as img:
         img.convert("RGB").save(out, "JPEG", quality=92, optimize=True)
     return out
@@ -1013,6 +969,12 @@ def build_one(spec: dict[str, str]) -> None:
 def main() -> None:
     import sys
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
+    if not wanted:
+        BUILD.mkdir(parents=True, exist_ok=True)
+        banner = BUILD / "brand-cover.png"
+        render_cover(banner, 960, 540, layout="landscape", tint="#ede5ff", index="Android",
+                     series="ISLE · 心屿", headline="给心情一点空间。", caption="日常情绪支持应用", edition="心屿 Isle")
+        (ROOT / "docs/封面.png").write_bytes(banner.read_bytes())
     for spec in DOCS:
         if wanted and wanted not in (spec["key"], spec["out"]):
             continue

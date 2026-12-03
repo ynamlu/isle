@@ -4,11 +4,11 @@
 
 ## 安装入口
 
-「下载正式版」打开 v2.3.6 GitHub Release，提供签名 APK 和校验文件。
+「下载正式版」打开最新的 GitHub Release，提供签名 APK 和校验文件。
 
 ## 部署
 
-把 `share/` 整个目录上传到静态托管，使用 `index.html` 作为入口。需要一起上传 `about.html`、`style.css`、`icon.png` 和 `screenshot.png`。
+把 `share/` 整个目录上传到静态托管，使用 `index.html` 作为入口。需要一起上传 `about.html`、`style.css`、`icon.png`、`island.svg` 和 `screenshot.png`。
 
 ## 配置二维码地址
 

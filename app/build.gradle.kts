@@ -49,8 +49,8 @@ android {
         applicationId = "com.isle.companion"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20
-        versionName = "2.3.7"
+        versionCode = 21
+        versionName = "2.3.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 构建只提供地址与模型默认值，私人密钥在应用内配置。

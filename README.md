@@ -149,7 +149,7 @@
 
 ## 安装正式版
 
-从 [GitHub Release](https://github.com/ynamlu/isle/releases/tag/v2.3.7) 下载签名 APK。多数 Android 手机选 `arm64-v8a`，旧 32 位设备选 `armeabi-v7a`。首次打开可先体验本地功能，联网对话在“我的 → 模型服务”配置。
+从 [GitHub Release](https://github.com/ynamlu/isle/releases/tag/v2.3.8) 下载签名 APK。多数 Android 手机选 `arm64-v8a`，旧 32 位设备选 `armeabi-v7a`。首次打开可先体验本地功能，联网对话在“我的 → 模型服务”配置。
 
 ## 10 分钟极速复现
 
@@ -399,7 +399,11 @@ docs/
 ## 仓库
 
 - GitHub：<https://github.com/ynamlu/isle>
-- 版本：`v2.3.7`（versionCode 20）
+- 版本：`v2.3.8`（versionCode 21）
+
+## v2.3.8 更新
+
+- 桌面及系统主题图标改用心形小岛；参赛文档封面与分享页同步更新为糖果色。
 
 ## v2.3.7 更新
 

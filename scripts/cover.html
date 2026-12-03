@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0; width: 794px; height: 1123px; padding: 64px;
+  display: flex; flex-direction: column; color: #342d50;
+  font: 20px "PingFang SC", sans-serif;
+  background: radial-gradient(ellipse at 94% 14%, #dbeeff, transparent 54%),
+              linear-gradient(150deg, #f6edff 12%, #fff7f5 70%, #ffe6ef);
+}
+header, footer { display: flex; align-items: center; justify-content: space-between }
+.brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 26px }
+.brand img { width: 54px; border-radius: 17px }
+.index, .tag { color: #534685; background: #ffffffc9; padding: 8px 18px; border-radius: 99px }
+main {
+  position: relative; flex: 1; margin: 42px 0 30px; overflow: hidden;
+  background: linear-gradient(155deg, #ffffffeb, $tint 100%);
+  border: 2px solid white; border-radius: 42px; padding: 52px 46px;
+  box-shadow: 0 16px 40px #7b6d9b16;
+}
+.series { color: #675c83; font-size: 17px; letter-spacing: .12em }
+h1 { font-size: 57px; line-height: 1.24; margin: 24px 0 16px; max-width: 10em }
+.title { color: #655b76; font-size: 22px }
+.art { position: absolute; width: 100%; bottom: 48px; left: 0 }
+footer { font-size: 17px; color: #564b69 }
+.landscape { width: 960px; height: 540px; padding: 32px 44px }
+.landscape main { margin: 20px 0; padding: 32px; border-radius: 30px }
+.landscape .art { width: 51%; left: auto; right: -6px; bottom: 16px }
+.landscape h1 { max-width: 9em; font-size: 46px }
+</style>
+<body class="$layout">
+<header><div class="brand"><img src="$icon" alt="">心屿 Isle</div><span class="index">$index</span></header>
+<main><div class="series">$series</div><h1>$headline</h1><div class="title">$caption</div>
+<img class="art" src="$art" alt=""></main>
+<footer><span>一座会记住你的心灵小岛</span><span class="tag">$edition</span></footer>
+</body></html>
