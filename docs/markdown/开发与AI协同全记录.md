@@ -1,7 +1,7 @@
 ---
 title: 心屿（Isle）
 subtitle: 开发与 AI 协同全记录（合订本）
-version: v2.3.8
+version: v2.3.9
 date: 2026-12-11
 ---
 
@@ -2034,7 +2034,7 @@ BUILD SUCCESSFUL
 
 - `./gradlew :app:testDebugUnitTest :app:assembleDebug`：**BUILD SUCCESSFUL**；JVM 单元测试 60 项（57 通过、3 项联网用例跳过、0 失败）；
 - `https://isle.ynatech.xyz/` 线上 7 个静态文件（含 `screenshot.webp`）逐一校验 SHA-256 与本地一致；
-- 正式签名 Release APK 仍保持 `v2.3.8`（提交 `602ad10`），未重新签发；本轮源码优化未附新增真机逐项记录。
+- v2.3.9 已基于本轮源码重新构建、正式签名并发布；v2.3.8 正式包已由开发者完成真机测试，v2.3.9 新增交互未附独立真机逐项记录。
 
 # 附录 · 关键文件
 
