@@ -22,11 +22,14 @@ import com.isle.companion.domain.safety.ValidationIssue
 import com.isle.companion.domain.scenario.Scenario
 import com.isle.companion.domain.scenario.ScenarioCatalog
 import com.isle.companion.ui.journal.JournalImageGenerator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +40,11 @@ import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicBoolean
+
+data class ChatError(
+    val message: String,
+    val needsConfig: Boolean = false
+)
 
 class ChatViewModel(
     private val container: AppContainer,
@@ -61,8 +69,14 @@ class ChatViewModel(
     private val _isStreaming = MutableStateFlow(false)
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    private val _streamingMessageId = MutableStateFlow<Long?>(null)
+    val streamingMessageId: StateFlow<Long?> = _streamingMessageId.asStateFlow()
+
+    private val _streamingContent = MutableStateFlow("")
+    val streamingContent: StateFlow<String> = _streamingContent.asStateFlow()
+
+    private val _error = MutableStateFlow<ChatError?>(null)
+    val error: StateFlow<ChatError?> = _error.asStateFlow()
 
     private val _mode = MutableStateFlow(
         if (scenario != null) ConversationMode.SCENARIO else ConversationMode.FREE
@@ -99,8 +113,10 @@ class ChatViewModel(
     private var eventSource: EventSource? = null
     private var scenarioStep = 0
     private var streamingAssistantId: Long? = null
-    private var streamingText: String = ""
+    private val streamingBuffer = StringBuilder()
+    private val flushScheduled = AtomicBoolean(false)
     private var streamingFinished: AtomicBoolean? = null
+    private var journalJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -174,6 +190,31 @@ class ChatViewModel(
         }
     }
 
+    /** 重新生成最后一条助手回复：删除旧回复并重新请求。 */
+    fun regenerateMessage(assistantMessage: MessageEntity) {
+        if (_isStreaming.value || assistantMessage.role != "assistant") return
+        val lastUser = _messages.value.lastOrNull {
+            it.role == "user" && (it.content.isNotBlank() || it.imagePath != null)
+        } ?: return
+        viewModelScope.launch {
+            container.chatRepository.deleteMessage(assistantMessage.id)
+            _messages.value = container.chatRepository.recent(characterId, MESSAGE_LIMIT)
+            sendInternal(lastUser.content, lastUser.imagePath, appendUser = false)
+        }
+    }
+
+    /** 删除单条聊天记录（含关联的本地聊天图片）。 */
+    fun deleteMessage(message: MessageEntity) {
+        if (_isStreaming.value && message.id == streamingAssistantId) return
+        viewModelScope.launch {
+            message.imagePath?.let { path ->
+                runCatching { File(path).takeIf { it.exists() }?.delete() }
+            }
+            container.chatRepository.deleteMessage(message.id)
+            _messages.value = container.chatRepository.recent(characterId, MESSAGE_LIMIT)
+        }
+    }
+
     /** 主动停止生成：保留已经收到的部分内容。 */
     fun stopStreaming() {
         if (!_isStreaming.value) return
@@ -181,8 +222,10 @@ class ChatViewModel(
         eventSource?.cancel()
         eventSource = null
         val id = streamingAssistantId
-        val text = streamingText
+        val text = synchronized(streamingBuffer) { streamingBuffer.toString() }
         streamingAssistantId = null
+        _streamingMessageId.value = null
+        _streamingContent.value = ""
         _isStreaming.value = false
         viewModelScope.launch {
             if (id != null) {
@@ -208,7 +251,7 @@ class ChatViewModel(
      */
     fun generateJournal() {
         if (_isStreaming.value || _journalGenerating.value) return
-        viewModelScope.launch {
+        journalJob = viewModelScope.launch {
             val messages = _messages.value
             val userTurns = messages.count { it.role == "user" && it.content.isNotBlank() }
             if (userTurns < 2) {
@@ -250,12 +293,21 @@ class ChatViewModel(
                     )
                 }
                 _journalImage.value = file
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 _journalError.value = "手账生成失败，请稍后重试"
             } finally {
                 _journalGenerating.value = false
+                journalJob = null
             }
         }
+    }
+
+    fun cancelJournalGeneration() {
+        journalJob?.cancel()
+        journalJob = null
+        _journalGenerating.value = false
     }
 
     fun dismissJournal() {
@@ -313,7 +365,10 @@ class ChatViewModel(
         }
 
         if (!settings.isConfigured) {
-            _error.value = "请先在设置中填写模型服务的 API Key 与接口地址"
+            _error.value = ChatError(
+                message = "请先在「模型服务」填写 API Key 与接口地址",
+                needsConfig = true
+            )
             return
         }
         if (_isStreaming.value) return
@@ -342,7 +397,10 @@ class ChatViewModel(
         _error.value = null
         _isStreaming.value = true
         streamingAssistantId = assistantId
-        streamingText = ""
+        _streamingMessageId.value = assistantId
+        synchronized(streamingBuffer) { streamingBuffer.setLength(0) }
+        _streamingContent.value = ""
+        flushScheduled.set(false)
         val finished = AtomicBoolean(false)
         streamingFinished = finished
 
@@ -367,19 +425,30 @@ class ChatViewModel(
             messages = conversation,
             onDelta = { delta ->
                 if (!finished.get()) {
-                    streamingText += delta
-                    updateAssistant(assistantId, streamingText)
+                    synchronized(streamingBuffer) { streamingBuffer.append(delta) }
+                    if (flushScheduled.compareAndSet(false, true)) {
+                        viewModelScope.launch {
+                            delay(STREAM_FLUSH_INTERVAL_MS)
+                            flushScheduled.set(false)
+                            if (!finished.get()) {
+                                _streamingContent.value = synchronized(streamingBuffer) {
+                                    streamingBuffer.toString()
+                                }
+                            }
+                        }
+                    }
                 }
             },
             onComplete = {
                 // [DONE] 与 onClosed 可能先后各触发一次，只允许结算一次
                 if (!finished.compareAndSet(false, true)) return@stream
                 viewModelScope.launch {
-                    val validation = ResponseValidator.validate(streamingText, _mode.value)
+                    val fullText = synchronized(streamingBuffer) { streamingBuffer.toString() }
+                    val validation = ResponseValidator.validate(fullText, _mode.value)
                     val finalText = if (validation.hasSevereIssue) {
                         ResponseValidator.fallback(validation.issues)
                     } else {
-                        streamingText
+                        fullText
                     }
                     if (finalText.isBlank()) {
                         container.chatRepository.deleteMessage(assistantId)
@@ -390,6 +459,8 @@ class ChatViewModel(
                     _isStreaming.value = false
                     eventSource = null
                     streamingAssistantId = null
+                    _streamingMessageId.value = null
+                    _streamingContent.value = ""
                     _agentTrace.value = listOfNotNull(_agentTrace.value, validation.summary).joinToString(" · ")
                     if (ValidationIssue.UNSAFE_METHOD in validation.issues) {
                         _safetyAlert.value = SafetyAlert(
@@ -415,27 +486,18 @@ class ChatViewModel(
             onError = { throwable ->
                 if (!finished.compareAndSet(false, true)) return@stream
                 viewModelScope.launch {
-                    // 不把错误文案写成助手回复；删除占位消息，由用户点“重试”
+                    // 不把错误文案写成助手回复；删除占位消息，由用户点“重试”或“去设置”
                     container.chatRepository.deleteMessage(assistantId)
                     _messages.value = container.chatRepository.recent(characterId, MESSAGE_LIMIT)
                     _isStreaming.value = false
                     eventSource = null
                     streamingAssistantId = null
+                    _streamingMessageId.value = null
+                    _streamingContent.value = ""
                     _error.value = friendlyError(throwable)
                 }
             }
         )
-    }
-
-    private fun updateAssistant(id: Long, content: String) {
-        _messages.update { list ->
-            val index = list.indexOfFirst { it.id == id }
-            if (index < 0) {
-                list
-            } else {
-                list.toMutableList().apply { this[index] = this[index].copy(content = content) }
-            }
-        }
     }
 
     /**
@@ -470,22 +532,22 @@ class ChatViewModel(
         }
     }
 
-    private fun friendlyError(t: Throwable): String {
+    private fun friendlyError(t: Throwable): ChatError {
         val raw = t.message.orEmpty()
         return when {
-            t is UnknownHostException -> "网络连接失败，请检查网络后重试"
-            t is SocketTimeoutException || t is InterruptedIOException -> "连接超时，请重试"
-            raw.contains("401") -> "API Key 无效，请到设置页检查"
-            raw.contains("403") -> "没有访问权限，请检查 API Key 或模型权限"
-            raw.contains("404") -> "接口地址或模型不存在，请到设置页检查"
-            raw.contains("402") -> "账户余额不足，请充值后重试"
-            raw.contains("429") -> "请求过于频繁，请稍后再试"
+            t is UnknownHostException -> ChatError("网络连接失败，请检查网络后重试")
+            t is SocketTimeoutException || t is InterruptedIOException -> ChatError("连接超时，请重试")
+            raw.contains("401") -> ChatError("API Key 无效，请到「模型服务」检查", needsConfig = true)
+            raw.contains("403") -> ChatError("没有访问权限，请检查 API Key 或模型权限", needsConfig = true)
+            raw.contains("404") -> ChatError("接口地址或模型不存在，请到「模型服务」检查", needsConfig = true)
+            raw.contains("402") -> ChatError("账户余额不足，请充值后重试")
+            raw.contains("429") -> ChatError("请求过于频繁，请稍后再试")
             raw.contains("500") || raw.contains("502") || raw.contains("503") ->
-                "服务暂时不可用，请稍后重试"
-            t is OpenAiException -> raw.ifBlank { "请求失败" }
-            t is IllegalArgumentException -> raw.ifBlank { "API 地址格式不正确" }
-            t is IOException -> "网络异常，请重试"
-            else -> "请求失败：${raw.ifBlank { "未知错误" }}"
+                ChatError("服务暂时不可用，请稍后重试")
+            t is OpenAiException -> ChatError(raw.ifBlank { "请求失败" })
+            t is IllegalArgumentException -> ChatError(raw.ifBlank { "API 地址格式不正确" }, needsConfig = true)
+            t is IOException -> ChatError("网络异常，请重试")
+            else -> ChatError("请求失败：${raw.ifBlank { "未知错误" }}")
         }
     }
 
@@ -493,6 +555,7 @@ class ChatViewModel(
         streamingFinished?.set(true)
         eventSource?.cancel()
         eventSource = null
+        journalJob?.cancel()
         super.onCleared()
     }
 
@@ -500,5 +563,6 @@ class ChatViewModel(
         private const val MESSAGE_LIMIT = 200
         private const val HISTORY_LIMIT = 12
         private const val CHAT_IMAGE_MAX_SIZE = 1600
+        private const val STREAM_FLUSH_INTERVAL_MS = 36L
     }
 }

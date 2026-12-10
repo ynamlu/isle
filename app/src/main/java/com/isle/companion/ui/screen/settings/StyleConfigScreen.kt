@@ -20,25 +20,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.isle.companion.ui.theme.liquidGlass
-import com.isle.companion.ui.theme.liquidGlassSource
-import com.isle.companion.ui.theme.rememberLiquidGlassState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.isle.companion.ui.theme.isleBackground
-import com.isle.companion.ui.theme.GlassCard
 import com.isle.companion.di.appContainer
+import com.isle.companion.ui.theme.GlassCard
+import com.isle.companion.ui.theme.isleBackground
+import com.isle.companion.ui.theme.liquidGlass
+import com.isle.companion.ui.theme.liquidGlassSource
+import com.isle.companion.ui.theme.rememberLiquidGlassState
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 二级页面：回复风格（温度调节）。
@@ -51,6 +58,11 @@ fun StyleConfigScreen(onBack: () -> Unit) {
         factory = viewModelFactory { initializer { SettingsViewModel(container) } }
     )
     val settings by viewModel.settings.collectAsState()
+    var sliderValue by remember { mutableFloatStateOf(settings.temperature.toFloat()) }
+
+    LaunchedEffect(settings.temperature) {
+        sliderValue = settings.temperature.toFloat()
+    }
 
     val hazeState = rememberLiquidGlassState()
 
@@ -73,15 +85,32 @@ fun StyleConfigScreen(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .isleBackground()
-                .padding(padding)
+                .liquidGlassSource(hazeState)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = padding.calculateTopPadding() + 12.dp,
+                    bottom = padding.calculateBottomPadding() + 24.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text("温度", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("温度", style = MaterialTheme.typography.titleMedium)
+                        if (abs(sliderValue - 0.8f) > 0.05f) {
+                            TextButton(onClick = {
+                                sliderValue = 0.8f
+                                viewModel.updateTemperature(0.8)
+                            }) { Text("恢复默认 (0.8)") }
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "控制角色回复的随机性与活泼程度",
@@ -97,15 +126,21 @@ fun StyleConfigScreen(onBack: () -> Unit) {
                     ) {
                         Text("当前值", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "%.1f".format(settings.temperature),
+                            text = "%.1f".format(sliderValue),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
 
                     Slider(
-                        value = settings.temperature.toFloat(),
-                        onValueChange = { viewModel.updateTemperature(it.toDouble()) },
+                        value = sliderValue,
+                        onValueChange = { raw ->
+                            sliderValue = (raw * 10f).roundToInt() / 10f
+                        },
+                        onValueChangeFinished = {
+                            viewModel.updateTemperature(sliderValue.toDouble())
+                        },
+                        steps = 14,
                         valueRange = 0f..1.5f
                     )
 

@@ -2,6 +2,11 @@ package com.isle.companion.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -54,6 +59,13 @@ private val bottomNavItems = listOf(
     BottomNavItem(Routes.ME, "我的", Icons.Filled.Person)
 )
 
+private val tabRoutes = setOf(
+    Routes.CHARACTERS,
+    Routes.SCENARIOS,
+    Routes.MEMORY_OVERVIEW,
+    Routes.ME
+)
+
 @Composable
 fun IsleNavHost(
     onLock: () -> Unit = {},
@@ -62,7 +74,7 @@ fun IsleNavHost(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = bottomNavItems.any { it.route == currentRoute }
+    val showBottomBar = currentRoute in tabRoutes
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -80,12 +92,43 @@ fun IsleNavHost(
             navController = navController,
             startDestination = Routes.CHARACTERS,
             modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
-            // 底栏随目标页面切换。同步换页，避免旧聊天页在新的底部留白里继续绘制。
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-            // 系统侧滑返回有独立转场，不能沿用默认缩放。
+            // 底栏切换与详情互跳保持顺滑；跨越底栏可见性边界时同步切换，避免留白闪烁。
+            enterTransition = {
+                val fromTab = initialState.destination.route in tabRoutes
+                val toTab = targetState.destination.route in tabRoutes
+                when {
+                    fromTab && toTab -> fadeIn(tween(140))
+                    !fromTab && !toTab -> slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180))
+                    else -> EnterTransition.None
+                }
+            },
+            exitTransition = {
+                val fromTab = initialState.destination.route in tabRoutes
+                val toTab = targetState.destination.route in tabRoutes
+                when {
+                    fromTab && toTab -> fadeOut(tween(140))
+                    !fromTab && !toTab -> fadeOut(tween(160))
+                    else -> ExitTransition.None
+                }
+            },
+            popEnterTransition = {
+                val fromTab = initialState.destination.route in tabRoutes
+                val toTab = targetState.destination.route in tabRoutes
+                when {
+                    fromTab && toTab -> fadeIn(tween(140))
+                    !fromTab && !toTab -> fadeIn(tween(180))
+                    else -> EnterTransition.None
+                }
+            },
+            popExitTransition = {
+                val fromTab = initialState.destination.route in tabRoutes
+                val toTab = targetState.destination.route in tabRoutes
+                when {
+                    fromTab && toTab -> fadeOut(tween(140))
+                    !fromTab && !toTab -> slideOutHorizontally(tween(200)) { it / 5 } + fadeOut(tween(160))
+                    else -> ExitTransition.None
+                }
+            },
             predictivePopEnterTransition = { _ -> EnterTransition.None },
             predictivePopExitTransition = { _ -> ExitTransition.None }
         ) {
@@ -96,7 +139,7 @@ fun IsleNavHost(
                         navController.navigate(Routes.chat(id, scenarioId))
                     },
                     onCreate = { navController.navigate(Routes.characterEdit(0)) },
-                    onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                    onOpenSettings = { navController.switchTab(Routes.ME) }
                 )
             }
 
@@ -144,20 +187,27 @@ fun IsleNavHost(
                     characterId = characterId,
                     scenarioId = scenarioId,
                     onBack = { navController.popBackStack() },
-                    onEditCharacter = { navController.navigate(Routes.characterEdit(characterId)) }
+                    onEditCharacter = { navController.navigate(Routes.characterEdit(characterId)) },
+                    onOpenModelConfig = { navController.navigate(Routes.MODEL_CONFIG) }
                 )
             }
 
-            composable(Routes.MEMORY) { entry ->
-                val characterId = entry.arguments?.getString("characterId")?.toLongOrNull() ?: 0L
+            composable(
+                route = Routes.MEMORY,
+                arguments = listOf(navArgument("characterId") { type = NavType.LongType })
+            ) { entry ->
+                val characterId = entry.arguments?.getLong("characterId") ?: 0L
                 MemoryScreen(
                     characterId = characterId,
                     onBack = { navController.popBackStack() }
                 )
             }
 
-            composable(Routes.CHARACTER_EDIT) { entry ->
-                val characterId = entry.arguments?.getString("characterId")?.toLongOrNull() ?: 0L
+            composable(
+                route = Routes.CHARACTER_EDIT,
+                arguments = listOf(navArgument("characterId") { type = NavType.LongType })
+            ) { entry ->
+                val characterId = entry.arguments?.getLong("characterId") ?: 0L
                 CharacterEditScreen(
                     characterId = characterId,
                     onBack = { navController.popBackStack() }

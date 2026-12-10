@@ -27,42 +27,36 @@ val RelationFamily = Color(0xFFFFB74D)
 val RelationCustom = Color(0xFF78909C)
 
 /** 品牌渐变：暮紫 → 海雾蓝 */
-val IsleBrandBrush: Brush
-    get() = Brush.linearGradient(listOf(IslePurple, IsleBlue))
+val IsleBrandBrush: Brush = Brush.linearGradient(listOf(IslePurple, IsleBlue))
 
 /** 用户气泡渐变 */
-val IsleUserBubbleBrush: Brush
-    get() = Brush.linearGradient(listOf(Color(0xFF6C5CE7), Color(0xFF5B8DEF)))
+val IsleUserBubbleBrush: Brush = Brush.linearGradient(listOf(Color(0xFF6C5CE7), Color(0xFF5B8DEF)))
 
 /** 聊天背景：极淡的暖紫渐变 */
-val IsleChatBackgroundBrush: Brush
-    get() = Brush.verticalGradient(
-        listOf(Color(0xFFF8F6FF), Color(0xFFF2F6FF), Color(0xFFFDFBFF))
-    )
+val IsleChatBackgroundBrush: Brush = Brush.verticalGradient(
+    listOf(Color(0xFFF8F6FF), Color(0xFFF2F6FF), Color(0xFFFDFBFF))
+)
 
-val IsleChatBackgroundDark: Brush
-    get() = Brush.verticalGradient(
-        listOf(Color(0xFF141220), Color(0xFF121016), Color(0xFF16131C))
-    )
+val IsleChatBackgroundDark: Brush = Brush.verticalGradient(
+    listOf(Color(0xFF141220), Color(0xFF121016), Color(0xFF16131C))
+)
 
 /** 液态玻璃风格背景：柔和的三色过渡，营造可被玻璃折射的底色 */
-val IsleGlassBackground: Brush
-    get() = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFFF4F1FE),
-            Color(0xFFEEF4FF),
-            Color(0xFFFDF2F7)
-        )
+val IsleGlassBackground: Brush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFFF4F1FE),
+        Color(0xFFEEF4FF),
+        Color(0xFFFDF2F7)
     )
+)
 
-val IsleGlassBackgroundDark: Brush
-    get() = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF17141F),
-            Color(0xFF131521),
-            Color(0xFF1A1520)
-        )
+val IsleGlassBackgroundDark: Brush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFF17141F),
+        Color(0xFF131521),
+        Color(0xFF1A1520)
     )
+)
 
 fun relationColor(type: String): Color = when (type) {
     "love" -> RelationLove
@@ -71,4 +65,13 @@ fun relationColor(type: String): Color = when (type) {
     "friend" -> RelationFriend
     "family" -> RelationFamily
     else -> RelationCustom
+}
+
+fun relationLabel(type: String): String = when (type) {
+    "love" -> "伴侣"
+    "bestie" -> "闺蜜"
+    "teacher" -> "老师"
+    "friend" -> "朋友"
+    "family" -> "家人"
+    else -> "自定义"
 }

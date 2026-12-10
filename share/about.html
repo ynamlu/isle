@@ -3,18 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f1fe">
+  <meta name="theme-color" content="#f4f1fe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121016" media="(prefers-color-scheme: dark)">
   <meta name="description" content="了解心屿的情绪场景、角色对话、本地记忆和情绪手账。">
+  <link rel="canonical" href="https://isle.ynatech.xyz/about.html">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://isle.ynatech.xyz/about.html">
+  <meta property="og:title" content="应用介绍 · 心屿 Isle">
+  <meta property="og:description" content="了解心屿的情绪场景、角色对话、本地记忆和情绪手账。">
+  <meta property="og:image" content="https://isle.ynatech.xyz/icon.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="应用介绍 · 心屿 Isle">
+  <meta name="twitter:description" content="了解心屿的情绪场景、角色对话、本地记忆和情绪手账。">
+  <meta name="twitter:image" content="https://isle.ynatech.xyz/icon.png">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
   <title>应用介绍 · 心屿 Isle</title>
 </head>
 <body>
+  <div class="browser-tip" id="browser-tip" role="status" hidden>
+    <div class="shell browser-tip-inner">
+      <p>当前在微信或 QQ 内置浏览器中打开，可能无法直接下载安装包。请点右上角 <strong>···</strong>，选择「在浏览器中打开」。</p>
+      <button type="button" class="tip-close" aria-label="关闭提示">知道了</button>
+    </div>
+  </div>
+
   <header class="shell site-header">
     <a class="brand" href="index.html"><img src="icon.png" width="40" height="40" alt="">心屿 <span>Isle</span></a>
     <nav aria-label="页面导航">
       <a href="index.html">首页</a>
       <a href="about.html" aria-current="page">应用介绍</a>
+      <a href="https://github.com/ynamlu/isle" target="_blank" rel="noopener noreferrer">GitHub</a>
     </nav>
   </header>
 
@@ -49,10 +68,29 @@
     <section class="install about-install" aria-labelledby="install-title">
       <div>
         <h2 id="install-title">在 Android 上体验</h2>
-        <p>支持 Android 8.0 及以上版本。安装、源码构建和模型配置见项目 README。</p>
+        <p>v2.3.8 · 支持 Android 8.0 及以上版本（优先选 arm64-v8a 安装包，暂不支持 iOS）。安装、源码构建和模型配置见项目 README。</p>
       </div>
-      <a class="button" href="https://github.com/ynamlu/isle/releases/latest">下载正式版</a>
+      <a class="button" href="https://github.com/ynamlu/isle/releases/latest" target="_blank" rel="noopener noreferrer">下载正式版</a>
     </section>
   </main>
+
+  <footer class="shell site-footer">
+    <p>心屿 Isle · 给心情一点空间</p>
+    <p><a href="index.html">首页</a> · <a href="https://github.com/ynamlu/isle" target="_blank" rel="noopener noreferrer">开源仓库</a></p>
+  </footer>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || "";
+      if (/MicroMessenger|QQ\//i.test(ua)) {
+        var tip = document.getElementById("browser-tip");
+        if (tip) {
+          tip.hidden = false;
+          var btn = tip.querySelector(".tip-close");
+          if (btn) btn.addEventListener("click", function () { tip.hidden = true; });
+        }
+      }
+    })();
+  </script>
 </body>
 </html>

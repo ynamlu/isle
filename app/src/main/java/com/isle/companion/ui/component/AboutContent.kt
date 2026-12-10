@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,17 +75,17 @@ fun AboutContent(
             }
         }
 
+        val storyFill = remember {
+            Brush.verticalGradient(
+                listOf(
+                    IslePurple.copy(alpha = 0.20f),
+                    IsleBlue.copy(alpha = 0.14f)
+                )
+            )
+        }
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            colors = rememberGlassColors().copy(
-                fill = Brush.verticalGradient(
-                    listOf(
-                        IslePurple.copy(alpha = 0.20f),
-                        IsleBlue.copy(alpha = 0.14f)
-                    )
-                ),
-                border = Color.White.copy(alpha = 0.7f)
-            )
+            colors = rememberGlassColors().copy(fill = storyFill)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(

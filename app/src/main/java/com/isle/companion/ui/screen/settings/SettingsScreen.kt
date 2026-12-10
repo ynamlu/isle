@@ -1,5 +1,7 @@
 package com.isle.companion.ui.screen.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +13,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Person
@@ -29,7 +34,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -39,29 +47,29 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.isle.companion.ui.theme.liquidGlass
-import com.isle.companion.ui.theme.liquidGlassSource
-import com.isle.companion.ui.theme.rememberLiquidGlassState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.isle.companion.ui.theme.isleBackground
-import com.isle.companion.ui.theme.GlassCard
 import com.isle.companion.di.appContainer
+import com.isle.companion.ui.theme.GlassCard
 import com.isle.companion.ui.theme.IsleBlue
 import com.isle.companion.ui.theme.IsleGold
 import com.isle.companion.ui.theme.IslePurple
 import com.isle.companion.ui.theme.RelationBestie
+import com.isle.companion.ui.theme.isleBackground
+import com.isle.companion.ui.theme.liquidGlass
+import com.isle.companion.ui.theme.liquidGlassSource
+import com.isle.companion.ui.theme.rememberLiquidGlassState
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,7 +81,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     isTab: Boolean = false
 ) {
-    val container = LocalContext.current.appContainer
+    val context = LocalContext.current
+    val container = context.appContainer
     val viewModel: SettingsViewModel = viewModel(
         factory = viewModelFactory { initializer { SettingsViewModel(container) } }
     )
@@ -81,11 +90,20 @@ fun SettingsScreen(
     val account by container.localAuthRepository.account.collectAsState()
     var showDemoResetDialog by remember { mutableStateOf(false) }
     var showSafetyDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    fun dial(number: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
+        }
+    }
 
     val hazeState = rememberLiquidGlassState()
 
     Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 modifier = Modifier.liquidGlass(hazeState),
@@ -129,7 +147,7 @@ fun SettingsScreen(
                             text = if (account != null) {
                                 "本地匿名账户 · 数据默认只在本机"
                             } else {
-                                "点击「账户与安全」创建本地账户"
+                                "点击「我的资料与账户」创建本地账户"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -214,14 +232,37 @@ fun SettingsScreen(
             onDismissRequest = { showSafetyDialog = false },
             title = { Text("如果现在很难受") },
             text = {
-                Text(
-                    "你不需要一个人扛着。可以联系：\n\n" +
-                        "· 全国心理援助热线 12356（以当地开通情况为准）\n" +
-                        "· 紧急情况 120 / 110\n" +
-                        "· 学校心理中心 / 辅导员\n" +
-                        "· 身边可信任的人\n\n" +
-                        "心屿不是心理咨询或医疗诊断工具；危机时请优先联系真人。"
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "你不需要一个人扛着。可以联系：\n\n" +
+                            "· 全国心理援助热线 12356（以当地开通情况为准）\n" +
+                            "· 紧急情况 120 / 110\n" +
+                            "· 学校心理中心 / 辅导员\n" +
+                            "· 身边可信任的人\n\n" +
+                            "心屿不是心理咨询或医疗诊断工具；危机时请优先联系真人。"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { dial("12356") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("拨打 12356")
+                        }
+                        OutlinedButton(
+                            onClick = { dial("120") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("拨打 120")
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showSafetyDialog = false }) { Text("我知道了") }
@@ -237,7 +278,9 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDemoResetDialog = false
-                    viewModel.resetDemoData()
+                    viewModel.resetDemoData {
+                        scope.launch { snackbarHostState.showSnackbar("演示数据已重置") }
+                    }
                 }) { Text("重置") }
             },
             dismissButton = {

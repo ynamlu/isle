@@ -1,6 +1,7 @@
 package com.isle.companion.ui.component
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,9 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -27,8 +33,9 @@ fun rememberImagePicker(
     onPicked: (Uri) -> Unit
 ): () -> Unit {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
 
     val pickMedia = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -36,7 +43,13 @@ fun rememberImagePicker(
 
     val takePicture = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
-    ) { success -> if (success) pendingCameraUri?.let(onPicked) }
+    ) { success ->
+        val uriStr = pendingCameraUriString
+        pendingCameraUriString = null
+        if (success && uriStr != null) {
+            onPicked(Uri.parse(uriStr))
+        }
+    }
 
     if (showDialog) {
         AlertDialog(
@@ -46,28 +59,40 @@ fun rememberImagePicker(
             confirmButton = {
                 TextButton(onClick = {
                     showDialog = false
-                    pickMedia.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
+                    runCatching {
+                        pickMedia.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }.onFailure {
+                        Toast.makeText(context, "无法打开系统相册", Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text("相册") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showDialog = false
-                    val captureDir = File(context.cacheDir, "captures").apply { mkdirs() }
-                    // 清掉一天前的拍照缓存，避免 cacheDir 无限增长
-                    val now = System.currentTimeMillis()
-                    captureDir.listFiles()?.forEach { old ->
-                        if (now - old.lastModified() > 24 * 60 * 60 * 1000L) old.delete()
+                    scope.launch {
+                        val uri = withContext(Dispatchers.IO) {
+                            val captureDir = File(context.cacheDir, "captures").apply { mkdirs() }
+                            val now = System.currentTimeMillis()
+                            captureDir.listFiles()?.forEach { old ->
+                                if (now - old.lastModified() > 24 * 60 * 60 * 1000L) old.delete()
+                            }
+                            val file = File(captureDir, "cap_${UUID.randomUUID()}.jpg")
+                            FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                file
+                            )
+                        }
+                        pendingCameraUriString = uri.toString()
+                        runCatching {
+                            takePicture.launch(uri)
+                        }.onFailure {
+                            pendingCameraUriString = null
+                            Toast.makeText(context, "未找到可用的相机应用", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                    val file = File(captureDir, "cap_${UUID.randomUUID()}.jpg")
-                    val uri = FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file
-                    )
-                    pendingCameraUri = uri
-                    takePicture.launch(uri)
                 }) { Text("拍照") }
             }
         )

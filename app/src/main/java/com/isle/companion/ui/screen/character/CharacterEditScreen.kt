@@ -1,16 +1,19 @@
 package com.isle.companion.ui.screen.character
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +22,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -39,22 +43,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.isle.companion.ui.component.keyboardRetryOnFocus
-import com.isle.companion.ui.theme.IsleRadius
-import com.isle.companion.ui.theme.liquidGlass
-import com.isle.companion.ui.theme.liquidGlassSource
-import com.isle.companion.ui.theme.rememberLiquidGlassState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.isle.companion.ui.theme.isleBackground
 import com.isle.companion.di.appContainer
 import com.isle.companion.ui.component.CharacterAvatar
+import com.isle.companion.ui.component.keyboardRetryOnFocus
 import com.isle.companion.ui.component.rememberImagePicker
+import com.isle.companion.ui.theme.IsleRadius
+import com.isle.companion.ui.theme.isleBackground
+import com.isle.companion.ui.theme.liquidGlass
+import com.isle.companion.ui.theme.liquidGlassSource
+import com.isle.companion.ui.theme.rememberLiquidGlassState
 
 private val RELATION_OPTIONS = listOf(
     "bestie" to "闺蜜",
@@ -64,7 +68,7 @@ private val RELATION_OPTIONS = listOf(
     "custom" to "自定义"
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CharacterEditScreen(
     characterId: Long,
@@ -78,13 +82,41 @@ fun CharacterEditScreen(
     val state by viewModel.state.collectAsState()
     val relationOptions = RELATION_OPTIONS
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val pickImage = rememberImagePicker { uri -> viewModel.importAvatar(uri) }
 
+    fun handleBack() {
+        if (state.isDirty && !state.isSaving) {
+            showDiscardConfirm = true
+        } else {
+            onBack()
+        }
+    }
 
+    BackHandler(enabled = state.isDirty && !state.isSaving) {
+        showDiscardConfirm = true
+    }
 
     LaunchedEffect(state.saved, state.deleted) {
         if (state.saved || state.deleted) onBack()
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("放弃修改？") },
+            text = { Text("你对角色做的改动尚未保存，确定离开吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    onBack()
+                }) { Text("放弃") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) { Text("继续编辑") }
+            }
+        )
     }
 
     if (showDeleteConfirm) {
@@ -114,7 +146,7 @@ fun CharacterEditScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(if (state.isNew) "创建角色" else "编辑角色") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = ::handleBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
@@ -135,10 +167,15 @@ fun CharacterEditScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .isleBackground()
-                .padding(padding)
+                .liquidGlassSource(hazeState)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = padding.calculateTopPadding() + 14.dp,
+                    bottom = padding.calculateBottomPadding() + 24.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
@@ -146,18 +183,30 @@ fun CharacterEditScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CharacterAvatar(
-                        avatarPath = state.avatarPath,
-                        name = state.name.ifBlank { "屿" },
-                        size = 96.dp,
-                        modifier = Modifier.clickable { pickImage() }
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "点击上传头像",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(IsleRadius.card)
+                            .clickable { pickImage() }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        CharacterAvatar(
+                            avatarPath = state.avatarPath,
+                            name = state.name.ifBlank { "屿" },
+                            size = 96.dp
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (state.avatarPath == null) "点击上传头像" else "点击更换头像",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (state.avatarPath != null) {
+                        TextButton(onClick = viewModel::clearAvatar) {
+                            Text("恢复默认头像")
+                        }
+                    }
                 }
             }
 
@@ -172,20 +221,12 @@ fun CharacterEditScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("关系类型", style = MaterialTheme.typography.labelLarge)
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    relationOptions.take(3).forEach { (value, label) ->
-                        FilterChip(
-                            selected = state.relationType == value,
-                            onClick = { viewModel.updateRelationType(value) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    relationOptions.drop(3).forEach { (value, label) ->
+                    relationOptions.forEach { (value, label) ->
                         FilterChip(
                             selected = state.relationType == value,
                             onClick = { viewModel.updateRelationType(value) },
@@ -239,10 +280,12 @@ fun CharacterEditScreen(
                 enabled = state.canSave,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("保存")
+                if (state.isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("保存")
+                }
             }
-
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

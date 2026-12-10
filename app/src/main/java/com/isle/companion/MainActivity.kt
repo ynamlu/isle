@@ -50,10 +50,10 @@ class MainActivity : ComponentActivity() {
                 val profile by container.userProfileRepository.profile
                     .collectAsState(initial = null)
 
-                // 冷启动至少展示一次品牌封面；旋转或返回前台不重复播放。
+                // 冷启动短暂展示品牌封面，避免固定长等待拖慢进入速度；旋转或返回前台不重复播放。
                 var introDone by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
-                    delay(900)
+                    delay(350)
                     introDone = true
                 }
 

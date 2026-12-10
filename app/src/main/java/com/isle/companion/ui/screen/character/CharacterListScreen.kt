@@ -40,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,11 +59,12 @@ import com.isle.companion.ui.theme.IsleBrandBrush
 import com.isle.companion.ui.theme.IslePurple
 import com.isle.companion.ui.theme.IsleRadius
 import com.isle.companion.ui.theme.IsleSpacing
+import com.isle.companion.ui.theme.isleBackground
 import com.isle.companion.ui.theme.liquidGlass
 import com.isle.companion.ui.theme.liquidGlassSource
-import com.isle.companion.ui.theme.rememberLiquidGlassState
-import com.isle.companion.ui.theme.isleBackground
 import com.isle.companion.ui.theme.relationColor
+import com.isle.companion.ui.theme.relationLabel
+import com.isle.companion.ui.theme.rememberLiquidGlassState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,11 +182,17 @@ private fun ScenarioChip(scenario: Scenario, onClick: () -> Unit) {
         shape = IsleRadius.card,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
         shadowElevation = 0.dp,
-        modifier = Modifier.width(168.dp),
+        modifier = Modifier
+            .width(168.dp)
+            .semantics(mergeDescendants = true) {},
         onClick = onClick
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(text = scenario.emoji, style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = scenario.emoji,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = scenario.title,
@@ -275,7 +284,10 @@ private fun CharacterCard(
                         text = character.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(IsleSpacing.sm))
                     Box(
@@ -334,13 +346,4 @@ private fun AddCharacterCard(onClick: () -> Unit) {
             )
         }
     }
-}
-
-private fun relationLabel(type: String): String = when (type) {
-    "love" -> "旧版角色"
-    "bestie" -> "闺蜜"
-    "teacher" -> "老师"
-    "friend" -> "朋友"
-    "family" -> "家人"
-    else -> "自定义"
 }

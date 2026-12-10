@@ -11,6 +11,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+sealed interface ConnectionTestState {
+    data object Idle : ConnectionTestState
+    data object Testing : ConnectionTestState
+    data class Success(val message: String) : ConnectionTestState
+    data class Error(val message: String) : ConnectionTestState
+}
+
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     val settings: StateFlow<AiSettings> =
@@ -23,14 +30,17 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun updateApiKey(value: String) = viewModelScope.launch {
         container.settingsRepository.updateApiKey(value.trim())
+        clearTransientResults()
     }
 
     fun updateBaseUrl(value: String) = viewModelScope.launch {
         container.settingsRepository.updateBaseUrl(value.trim())
+        clearTransientResults()
     }
 
     fun updateModel(value: String) = viewModelScope.launch {
         container.settingsRepository.updateModel(value.trim())
+        clearTransientResults()
     }
 
     fun updateTemperature(value: Double) = viewModelScope.launch {
@@ -41,11 +51,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         container.settingsRepository.updateMaxTokens(value)
     }
 
-    private val _testing = MutableStateFlow(false)
-    val testing: StateFlow<Boolean> = _testing.asStateFlow()
-
-    private val _testMessage = MutableStateFlow<String?>(null)
-    val testMessage: StateFlow<String?> = _testMessage.asStateFlow()
+    private val _testState = MutableStateFlow<ConnectionTestState>(ConnectionTestState.Idle)
+    val testState: StateFlow<ConnectionTestState> = _testState.asStateFlow()
 
     private val _models = MutableStateFlow<List<String>>(emptyList())
     val models: StateFlow<List<String>> = _models.asStateFlow()
@@ -56,11 +63,27 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val _modelListError = MutableStateFlow<String?>(null)
     val modelListError: StateFlow<String?> = _modelListError.asStateFlow()
 
+    private fun clearTransientResults() {
+        if (_testState.value !is ConnectionTestState.Testing) {
+            _testState.value = ConnectionTestState.Idle
+        }
+        _modelListError.value = null
+    }
+
     /** 从当前地址拉取 /models，供设置页点选切换。 */
-    fun loadModels() {
+    fun loadModels(
+        overrideApiKey: String? = null,
+        overrideBaseUrl: String? = null,
+        overrideModel: String? = null
+    ) {
         if (_loadingModels.value) return
         viewModelScope.launch {
-            val current = settings.value
+            val base = settings.value
+            val current = base.copy(
+                apiKey = overrideApiKey?.trim() ?: base.apiKey,
+                baseUrl = overrideBaseUrl?.trim() ?: base.baseUrl,
+                model = overrideModel?.trim() ?: base.model
+            )
             if (current.effectiveBaseUrl.isBlank()) {
                 _modelListError.value = "请先填写 API 地址"
                 return@launch
@@ -90,37 +113,43 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             container.settingsRepository.updateModel(model)
             _models.value = emptyList()
             _modelListError.value = null
-            _testMessage.value = null
+            _testState.value = ConnectionTestState.Idle
         }
     }
 
-    fun testConnection() {
-        if (_testing.value) return
+    fun testConnection(
+        overrideApiKey: String? = null,
+        overrideBaseUrl: String? = null,
+        overrideModel: String? = null
+    ) {
+        if (_testState.value is ConnectionTestState.Testing) return
         viewModelScope.launch {
-            val current = settings.value
+            val base = settings.value
+            val current = base.copy(
+                apiKey = overrideApiKey?.trim() ?: base.apiKey,
+                baseUrl = overrideBaseUrl?.trim() ?: base.baseUrl,
+                model = overrideModel?.trim() ?: base.model
+            )
             if (current.effectiveBaseUrl.isBlank()) {
-                _testMessage.value = "请先填写 API 地址"
+                _testState.value = ConnectionTestState.Error("请先填写 API 地址")
                 return@launch
             }
             if (current.requiresApiKey && current.effectiveApiKey.isBlank()) {
-                _testMessage.value = "请先填写 API Key"
+                _testState.value = ConnectionTestState.Error("请先填写 API Key")
                 return@launch
             }
-            _testing.value = true
-            _testMessage.value = null
-            _testMessage.value = container.openAiClient.testConnection(current)
-                .getOrElse { it.message ?: "连接失败" }
-            _testing.value = false
+            _testState.value = ConnectionTestState.Testing
+            val result = container.openAiClient.testConnection(current)
+            _testState.value = result.fold(
+                onSuccess = { ConnectionTestState.Success(it) },
+                onFailure = { ConnectionTestState.Error(it.message ?: "连接失败，请检查地址与 Key") }
+            )
         }
     }
 
-    fun clearTestMessage() {
-        _testMessage.value = null
-    }
-
-
     /** 演示数据：恢复演示角色、记忆与示例对话。 */
-    fun resetDemoData() = viewModelScope.launch {
+    fun resetDemoData(onDone: () -> Unit = {}) = viewModelScope.launch {
         container.demoDataSeeder.reset()
+        onDone()
     }
 }

@@ -64,19 +64,26 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
     val glass = colors ?: rememberGlassColors()
-    val base = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+    val shadowModifier = if (dark) {
+        Modifier
+    } else {
+        Modifier.shadow(
+            elevation = 6.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = glass.shadow,
+            spotColor = glass.shadow
+        )
+    }
+    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     Column(
-        modifier = base
-            .shadow(
-                elevation = 6.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = glass.shadow,
-                spotColor = glass.shadow
-            )
+        modifier = modifier
+            .then(shadowModifier)
             .clip(shape)
+            .then(clickModifier)
             .background(brush = glass.fill)
             .border(width = 1.dp, color = glass.border, shape = shape)
     ) {

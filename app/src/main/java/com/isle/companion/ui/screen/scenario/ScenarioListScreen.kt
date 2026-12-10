@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -121,7 +123,9 @@ fun ScenarioListScreen(
 @Composable
 private fun ScenarioCard(scenario: Scenario, onClick: () -> Unit) {
     GlassCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         shape = IsleRadius.card,
         onClick = onClick
     ) {
@@ -131,7 +135,11 @@ private fun ScenarioCard(scenario: Scenario, onClick: () -> Unit) {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = scenario.emoji, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = scenario.emoji,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

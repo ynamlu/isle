@@ -1,7 +1,6 @@
 package com.isle.companion.ui.screen.auth
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,17 +9,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,11 +42,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.isle.companion.data.auth.AuthResult
 import com.isle.companion.data.auth.LocalAuthRepository
@@ -161,7 +167,7 @@ fun AuthScreen(
                         )
 
                         AuthPage.LOGIN -> LoginContent(
-                            nickname = repository.account.value?.nickname.orEmpty(),
+                            nickname = existingAccount?.nickname.orEmpty(),
                             password = password,
                             busy = busy,
                             message = message,
@@ -258,6 +264,46 @@ private fun WelcomeContent(
 }
 
 @Composable
+private fun PasswordTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    imeAction: ImeAction = ImeAction.Done,
+    onImeAction: () -> Unit = {},
+    isError: Boolean = false,
+    supportingText: String? = null
+) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        supportingText = supportingText?.let { text -> { Text(text) } },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (visible) "隐藏密码" else "显示密码"
+                )
+            }
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = imeAction
+        ),
+        keyboardActions = KeyboardActions(
+            onNext = { onImeAction() },
+            onDone = { onImeAction() }
+        ),
+        shape = IsleRadius.field,
+        modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+    )
+}
+
+@Composable
 private fun RegisterContent(
     nickname: String,
     password: String,
@@ -270,6 +316,11 @@ private fun RegisterContent(
     onBack: () -> Unit,
     onSubmit: () -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val passwordTooShort = password.isNotEmpty() && password.length < 6
+    val confirmMismatch = confirm.isNotEmpty() && confirm != password
+    val canSubmit = !busy && nickname.isNotBlank() && password.length >= 6 && confirm == password
+
     AuthHeader(title = "创建本地账户", onBack = onBack)
     OutlinedTextField(
         value = nickname,
@@ -277,33 +328,33 @@ private fun RegisterContent(
         label = { Text("昵称") },
         placeholder = { Text("不需要真名") },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
         shape = IsleRadius.field,
         modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
     )
-    OutlinedTextField(
+    PasswordTextField(
         value = password,
         onValueChange = onPassword,
-        label = { Text("密码（至少 6 位）") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = IsleRadius.field,
-        modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+        label = "密码（至少 6 位）",
+        imeAction = ImeAction.Next,
+        onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
+        isError = passwordTooShort,
+        supportingText = if (passwordTooShort) "密码至少需要 6 位" else null
     )
-    OutlinedTextField(
+    PasswordTextField(
         value = confirm,
         onValueChange = onConfirm,
-        label = { Text("再输一次密码") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = IsleRadius.field,
-        modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+        label = "再输一次密码",
+        imeAction = ImeAction.Done,
+        onImeAction = { if (canSubmit) onSubmit() },
+        isError = confirmMismatch,
+        supportingText = if (confirmMismatch) "两次输入的密码不一致" else null
     )
     AuthMessage(message)
     Button(
         onClick = onSubmit,
-        enabled = !busy && nickname.isNotBlank() && password.isNotBlank(),
+        enabled = canSubmit,
         modifier = Modifier.fillMaxWidth()
     ) {
         if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -327,20 +378,18 @@ private fun LoginContent(
     onForgot: () -> Unit,
     onSubmit: () -> Unit
 ) {
+    val canSubmit = !busy && password.isNotBlank()
     AuthHeader(title = nickname.ifBlank { "登录" }, onBack = onBack)
     Text("欢迎回来", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(
+    PasswordTextField(
         value = password,
         onValueChange = onPassword,
-        label = { Text("密码") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = IsleRadius.field,
-        modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+        label = "密码",
+        imeAction = ImeAction.Done,
+        onImeAction = { if (canSubmit) onSubmit() }
     )
     AuthMessage(message)
-    Button(onClick = onSubmit, enabled = !busy && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+    Button(onClick = onSubmit, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
         if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         else Text("解锁")
     }
@@ -360,6 +409,10 @@ private fun RecoveryContent(
     onBack: () -> Unit,
     onSubmit: () -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val tooShort = newPassword.isNotEmpty() && newPassword.length < 6
+    val canSubmit = !busy && code.isNotBlank() && newPassword.length >= 6
+
     AuthHeader(title = "用恢复码找回", onBack = onBack)
     Text(
         "输入注册时保存的恢复码，设置一个新密码。恢复码是一次性的，重设后会生成新的。",
@@ -372,23 +425,24 @@ private fun RecoveryContent(
         label = { Text("恢复码") },
         placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
         shape = IsleRadius.field,
         modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
     )
-    OutlinedTextField(
+    PasswordTextField(
         value = newPassword,
         onValueChange = onNewPassword,
-        label = { Text("新密码（至少 6 位）") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = IsleRadius.field,
-        modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+        label = "新密码（至少 6 位）",
+        imeAction = ImeAction.Done,
+        onImeAction = { if (canSubmit) onSubmit() },
+        isError = tooShort,
+        supportingText = if (tooShort) "密码至少需要 6 位" else null
     )
     AuthMessage(message)
     Button(
         onClick = onSubmit,
-        enabled = !busy && code.isNotBlank() && newPassword.isNotBlank(),
+        enabled = canSubmit,
         modifier = Modifier.fillMaxWidth()
     ) {
         if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -432,16 +486,53 @@ fun LockScreen(
     var newPassword by remember { mutableStateOf("") }
     var newCode by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+
+    BackHandler(enabled = showRecovery && newCode == null) {
+        showRecovery = false
+        message = null
+    }
+
+    fun submitUnlock() {
+        if (busy || password.isBlank()) return
+        busy = true
+        message = null
+        scope.launch {
+            when (val result = repository.login(password)) {
+                is AuthResult.Success -> onUnlocked()
+                is AuthResult.Failure -> message = result.message
+                is AuthResult.Locked -> message = "尝试次数太多，请 ${result.seconds} 秒后再试"
+            }
+            busy = false
+        }
+    }
+
+    fun submitReset() {
+        if (busy || recovery.isBlank() || newPassword.length < 6) return
+        busy = true
+        message = null
+        scope.launch {
+            when (val result = repository.resetWithRecovery(recovery, newPassword)) {
+                is AuthResult.Success -> newCode = result.recoveryCode
+                is AuthResult.Failure -> message = result.message
+                is AuthResult.Locked -> message = "请稍后再试"
+            }
+            busy = false
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .isleBackground()
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(28.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -462,30 +553,18 @@ fun LockScreen(
             Spacer(Modifier.height(24.dp))
 
             if (!showRecovery) {
-                OutlinedTextField(
+                PasswordTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = IsleRadius.field,
-                    modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+                    label = "密码",
+                    imeAction = ImeAction.Done,
+                    onImeAction = ::submitUnlock
                 )
+                Spacer(Modifier.height(8.dp))
                 AuthMessage(message)
+                Spacer(Modifier.height(8.dp))
                 Button(
-                    onClick = {
-                        busy = true
-                        message = null
-                        scope.launch {
-                            when (val result = repository.login(password)) {
-                                is AuthResult.Success -> onUnlocked()
-                                is AuthResult.Failure -> message = result.message
-                                is AuthResult.Locked -> message = "尝试次数太多，请 ${result.seconds} 秒后再试"
-                            }
-                            busy = false
-                        }
-                    },
+                    onClick = ::submitUnlock,
                     enabled = !busy && password.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -496,41 +575,38 @@ fun LockScreen(
                     Text("忘记密码？用恢复码")
                 }
             } else if (newCode == null) {
+                val tooShort = newPassword.isNotEmpty() && newPassword.length < 6
                 OutlinedTextField(
                     value = recovery,
                     onValueChange = { recovery = it },
                     label = { Text("恢复码") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
                     shape = IsleRadius.field,
                     modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
                 )
-                OutlinedTextField(
+                Spacer(Modifier.height(10.dp))
+                PasswordTextField(
                     value = newPassword,
                     onValueChange = { newPassword = it },
-                    label = { Text("新密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = IsleRadius.field,
-                    modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
+                    label = "新密码（至少 6 位）",
+                    imeAction = ImeAction.Done,
+                    onImeAction = ::submitReset,
+                    isError = tooShort,
+                    supportingText = if (tooShort) "密码至少需要 6 位" else null
                 )
+                Spacer(Modifier.height(8.dp))
                 AuthMessage(message)
+                Spacer(Modifier.height(8.dp))
                 Button(
-                    onClick = {
-                        busy = true
-                        message = null
-                        scope.launch {
-                            when (val result = repository.resetWithRecovery(recovery, newPassword)) {
-                                is AuthResult.Success -> newCode = result.recoveryCode
-                                is AuthResult.Failure -> message = result.message
-                                is AuthResult.Locked -> message = "请稍后再试"
-                            }
-                            busy = false
-                        }
-                    },
-                    enabled = !busy && recovery.isNotBlank() && newPassword.isNotBlank(),
+                    onClick = ::submitReset,
+                    enabled = !busy && recovery.isNotBlank() && newPassword.length >= 6,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("重设密码") }
+                ) {
+                    if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("重设密码")
+                }
                 TextButton(onClick = { showRecovery = false; message = null }) { Text("返回") }
             } else {
                 RecoveryCodeContent(code = newCode.orEmpty(), onDone = onUnlocked)

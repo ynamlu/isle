@@ -13,6 +13,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +29,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -53,10 +58,11 @@ import com.isle.companion.ui.theme.isleBackground
 import com.isle.companion.ui.theme.liquidGlass
 import com.isle.companion.ui.theme.liquidGlassSource
 import com.isle.companion.ui.theme.rememberLiquidGlassState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * 合并后的「我的资料与账户」：
@@ -84,9 +90,65 @@ fun ProfileAccountScreen(
     var oldPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var recoveryPassword by remember { mutableStateOf("") }
+    var oldPasswordVisible by remember { mutableStateOf(false) }
+    var newPasswordVisible by remember { mutableStateOf(false) }
+    var recoveryPasswordVisible by remember { mutableStateOf(false) }
     var newRecoveryCode by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(false) }
     var recoveryMessage by remember { mutableStateOf<String?>(null) }
+
+    val dateFormatter = remember {
+        DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneId.systemDefault())
+    }
+
+    // 个人资料本地草稿态，防抖落盘，避免每次按键异步写 DataStore 导致跳光标。
+    var profileInitialized by remember { mutableStateOf(false) }
+    var nameDraft by remember { mutableStateOf("") }
+    var personalityDraft by remember { mutableStateOf("") }
+    var introDraft by remember { mutableStateOf("") }
+
+    LaunchedEffect(profile) {
+        if (!profileInitialized && (profile.name.isNotEmpty() || profile.personality.isNotEmpty() || profile.intro.isNotEmpty())) {
+            nameDraft = profile.name
+            personalityDraft = profile.personality
+            introDraft = profile.intro
+            profileInitialized = true
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(80)
+        if (!profileInitialized) {
+            nameDraft = profile.name
+            personalityDraft = profile.personality
+            introDraft = profile.intro
+            profileInitialized = true
+        }
+    }
+    LaunchedEffect(nameDraft, profileInitialized) {
+        if (!profileInitialized || nameDraft == profile.name) return@LaunchedEffect
+        delay(350)
+        profileViewModel.updateName(nameDraft)
+    }
+    LaunchedEffect(personalityDraft, profileInitialized) {
+        if (!profileInitialized || personalityDraft == profile.personality) return@LaunchedEffect
+        delay(350)
+        profileViewModel.updatePersonality(personalityDraft)
+    }
+    LaunchedEffect(introDraft, profileInitialized) {
+        if (!profileInitialized || introDraft == profile.intro) return@LaunchedEffect
+        delay(350)
+        profileViewModel.updateIntro(introDraft)
+    }
+    fun flushProfileDrafts() {
+        if (!profileInitialized) return
+        if (nameDraft != profile.name) profileViewModel.updateName(nameDraft)
+        if (personalityDraft != profile.personality) profileViewModel.updatePersonality(personalityDraft)
+        if (introDraft != profile.intro) profileViewModel.updateIntro(introDraft)
+    }
+    DisposableEffect(Unit) {
+        onDispose { flushProfileDrafts() }
+    }
 
     if (showDelete) {
         AlertDialog(
@@ -132,7 +194,19 @@ fun ProfileAccountScreen(
                             onValueChange = { recoveryPassword = it },
                             label = { Text("当前密码") },
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            visualTransformation = if (recoveryPasswordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { recoveryPasswordVisible = !recoveryPasswordVisible }) {
+                                    Icon(
+                                        imageVector = if (recoveryPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (recoveryPasswordVisible) "隐藏密码" else "显示密码"
+                                    )
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             shape = IsleRadius.field,
                             modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
@@ -173,7 +247,10 @@ fun ProfileAccountScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text("我的资料与账户") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        flushProfileDrafts()
+                        onBack()
+                    }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 }
@@ -210,8 +287,7 @@ fun ProfileAccountScreen(
                     )
                     account?.let {
                         Text(
-                            text = "创建于 " + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                                .format(Date(it.createdAt)),
+                            text = "创建于 " + dateFormatter.format(Instant.ofEpochMilli(it.createdAt)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -253,13 +329,26 @@ fun ProfileAccountScreen(
                         ) { Text("重新生成恢复码") }
 
                         if (showChangePassword) {
+                            val newPasswordTooShort = newPassword.isNotEmpty() && newPassword.length < 6
                             Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = oldPassword,
                                 onValueChange = { oldPassword = it },
                                 label = { Text("旧密码") },
                                 singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
+                                visualTransformation = if (oldPasswordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { oldPasswordVisible = !oldPasswordVisible }) {
+                                        Icon(
+                                            imageVector = if (oldPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            contentDescription = if (oldPasswordVisible) "隐藏密码" else "显示密码"
+                                        )
+                                    }
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 shape = IsleRadius.field,
                                 modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
@@ -270,13 +359,37 @@ fun ProfileAccountScreen(
                                 onValueChange = { newPassword = it },
                                 label = { Text("新密码（至少 6 位）") },
                                 singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
+                                isError = newPasswordTooShort,
+                                supportingText = if (newPasswordTooShort) {
+                                    { Text("密码至少需要 6 位") }
+                                } else null,
+                                visualTransformation = if (newPasswordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
+                                        Icon(
+                                            imageVector = if (newPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            contentDescription = if (newPasswordVisible) "隐藏密码" else "显示密码"
+                                        )
+                                    }
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 shape = IsleRadius.field,
                                 modifier = Modifier.fillMaxWidth().keyboardRetryOnFocus()
                             )
                             message?.let {
-                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = it,
+                                    color = if (messageIsError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                             Spacer(Modifier.height(8.dp))
                             Button(
@@ -285,15 +398,22 @@ fun ProfileAccountScreen(
                                         when (val result = container.localAuthRepository.changePassword(oldPassword, newPassword)) {
                                             is AuthResult.Success -> {
                                                 message = "密码已更新"
+                                                messageIsError = false
                                                 oldPassword = ""
                                                 newPassword = ""
                                             }
-                                            is AuthResult.Failure -> message = result.message
-                                            is AuthResult.Locked -> message = "请稍后再试"
+                                            is AuthResult.Failure -> {
+                                                message = result.message
+                                                messageIsError = true
+                                            }
+                                            is AuthResult.Locked -> {
+                                                message = "请稍后再试"
+                                                messageIsError = true
+                                            }
                                         }
                                     }
                                 },
-                                enabled = oldPassword.isNotBlank() && newPassword.isNotBlank(),
+                                enabled = oldPassword.isNotBlank() && newPassword.length >= 6,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("保存新密码") }
                         }
@@ -319,8 +439,8 @@ fun ProfileAccountScreen(
 
                     OutlinedTextField(
                         shape = IsleRadius.field,
-                        value = profile.name,
-                        onValueChange = profileViewModel::updateName,
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
                         label = { Text("希望被怎么称呼") },
                         placeholder = { Text("例如：小彤") },
                         singleLine = true,
@@ -329,8 +449,8 @@ fun ProfileAccountScreen(
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         shape = IsleRadius.field,
-                        value = profile.personality,
-                        onValueChange = profileViewModel::updatePersonality,
+                        value = personalityDraft,
+                        onValueChange = { personalityDraft = it },
                         label = { Text("我的性格") },
                         placeholder = { Text("例如：慢热但很重感情，容易共情，偶尔会多想") },
                         minLines = 2,
@@ -339,8 +459,8 @@ fun ProfileAccountScreen(
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         shape = IsleRadius.field,
-                        value = profile.intro,
-                        onValueChange = profileViewModel::updateIntro,
+                        value = introDraft,
+                        onValueChange = { introDraft = it },
                         label = { Text("想对 TA 说的话") },
                         placeholder = { Text("例如：我最近在准备考试，压力有点大，希望有人能听我说说话") },
                         minLines = 3,

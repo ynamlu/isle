@@ -35,11 +35,24 @@ class MemoryViewModel(
     }
 
     fun update(memory: MemoryEntity, content: String) {
-        viewModelScope.launch { container.memoryRepository.update(memory, content) }
+        val trimmed = content.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch { container.memoryRepository.update(memory, trimmed) }
     }
 
     fun delete(memory: MemoryEntity) {
         viewModelScope.launch { container.memoryRepository.delete(memory) }
+    }
+
+    fun restore(memory: MemoryEntity) {
+        viewModelScope.launch {
+            container.memoryRepository.add(
+                characterId = characterId,
+                content = memory.content,
+                category = memory.category,
+                importance = memory.importance
+            )
+        }
     }
 
     fun clearAll() {

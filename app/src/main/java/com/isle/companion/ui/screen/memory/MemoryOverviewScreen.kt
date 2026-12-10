@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -34,13 +36,17 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -53,6 +59,7 @@ import com.isle.companion.ui.theme.isleBackground
 import com.isle.companion.ui.theme.liquidGlass
 import com.isle.companion.ui.theme.liquidGlassSource
 import com.isle.companion.ui.theme.relationColor
+import com.isle.companion.ui.theme.relationLabel
 import com.isle.companion.ui.theme.rememberLiquidGlassState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,14 +77,17 @@ fun MemoryOverviewScreen(
     val expandedIds by viewModel.expandedIds.collectAsState()
     val hazeState = rememberLiquidGlassState()
 
-    val weekStart = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-    val weekNew = allItems.count { it.memory.createdAt >= weekStart }
-    val topCategory = allItems
-        .filter { it.memory.createdAt >= weekStart }
-        .groupingBy { overviewCategoryLabel(it.memory.category) }
-        .eachCount()
-        .maxByOrNull { it.value }
-        ?.key
+    val (weekNew, topCategory) = remember(allItems) {
+        val weekStart = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+        val count = allItems.count { it.memory.createdAt >= weekStart }
+        val top = allItems
+            .filter { it.memory.createdAt >= weekStart }
+            .groupingBy { overviewCategoryLabel(it.memory.category) }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+        count to top
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -126,6 +136,13 @@ fun MemoryOverviewScreen(
                     value = query,
                     onValueChange = viewModel::updateQuery,
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { viewModel.updateQuery("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+                            }
+                        }
+                    } else null,
                     placeholder = { Text("搜索记忆或角色") },
                     singleLine = true,
                     shape = IsleRadius.field,
@@ -157,7 +174,10 @@ fun MemoryOverviewScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .semantics {
+                                    stateDescription = if (expanded) "已展开" else "已收起"
+                                }
+                                .clickable(enabled = !searching) {
                                     viewModel.toggleExpanded(group.characterId)
                                 }
                                 .padding(16.dp),
@@ -175,7 +195,10 @@ fun MemoryOverviewScreen(
                                     Text(
                                         text = group.characterName,
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Box(
@@ -193,7 +216,11 @@ fun MemoryOverviewScreen(
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "${group.count} 条记忆 · 点击${if (expanded) "收起" else "展开"}",
+                                    text = if (searching) {
+                                        "匹配 ${group.count} 条记忆"
+                                    } else {
+                                        "${group.count} 条记忆 · 点击${if (expanded) "收起" else "展开"}"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -201,14 +228,16 @@ fun MemoryOverviewScreen(
                             TextButton(
                                 onClick = { onOpenCharacterMemory(group.characterId) }
                             ) { Text("管理") }
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowDown,
-                                contentDescription = if (expanded) "收起" else "展开",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .rotate(rotation)
-                            )
+                            if (!searching) {
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .rotate(rotation)
+                                )
+                            }
                         }
 
                         AnimatedVisibility(visible = expanded) {
@@ -247,12 +276,4 @@ private fun MemoryGroupRow(item: MemoryOverviewItem) {
             style = MaterialTheme.typography.bodyMedium
         )
     }
-}
-
-private fun relationLabel(type: String): String = when (type) {
-    "bestie" -> "闺蜜"
-    "teacher" -> "老师"
-    "friend" -> "朋友"
-    "family" -> "家人"
-    else -> "自定义"
 }

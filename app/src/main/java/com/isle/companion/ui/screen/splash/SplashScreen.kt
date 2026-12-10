@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,29 +27,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.isle.companion.R
 import com.isle.companion.ui.theme.IsleBrandBrush
 
 /**
- * 冷启动封面：品牌展示约 1.4 秒，然后进入登录/锁屏/主界面。
+ * 冷启动封面：品牌过渡页。
  */
 @Composable
 fun SplashScreen() {
     var visible by remember { mutableStateOf(false) }
     val alpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(650),
+        animationSpec = tween(300),
         label = "splashAlpha"
     )
     val scale by animateFloatAsState(
-        targetValue = if (visible) 1f else 0.88f,
-        animationSpec = tween(700),
+        targetValue = if (visible) 1f else 0.92f,
+        animationSpec = tween(320),
         label = "splashScale"
     )
 
@@ -57,18 +61,20 @@ fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .semantics { contentDescription = "心屿正在启动" }
             .background(IsleBrandBrush)
     ) {
-        // 柔光层
+        // 按屏幕尺寸比例绘制柔光层，适配不同密度设备
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
+                .drawWithCache {
+                    val glowBrush = Brush.radialGradient(
                         colors = listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
-                        radius = 900f
+                        radius = size.minDimension * 0.72f
                     )
-                )
+                    onDrawBehind { drawRect(glowBrush) }
+                }
         )
 
         Column(
@@ -117,10 +123,11 @@ fun SplashScreen() {
         Text(
             text = "情绪支持 · 本地记忆 · 安全陪伴",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.62f),
+            color = Color.White.copy(alpha = 0.84f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 42.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 32.dp)
         )
     }
 }

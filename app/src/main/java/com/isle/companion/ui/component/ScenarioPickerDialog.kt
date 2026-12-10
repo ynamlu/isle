@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -24,6 +26,7 @@ import com.isle.companion.domain.scenario.Scenario
 import com.isle.companion.ui.theme.IsleRadius
 import com.isle.companion.ui.theme.IsleSpacing
 import com.isle.companion.ui.theme.relationColor
+import com.isle.companion.ui.theme.relationLabel
 
 @Composable
 internal fun ScenarioPickerDialog(
@@ -56,7 +59,12 @@ internal fun ScenarioPickerDialog(
         if (characters.isEmpty()) {
             Text("先创建一个角色，再开始场景。", style = MaterialTheme.typography.bodyMedium)
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(IsleSpacing.sm)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(IsleSpacing.sm)
+            ) {
                 characters.forEach { character ->
                     Surface(
                         onClick = { onSelect(character.id) },
@@ -79,13 +87,7 @@ internal fun ScenarioPickerDialog(
                                 Text(character.name, style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    when (character.relationType) {
-                                        "bestie" -> "闺蜜"
-                                        "teacher" -> "老师"
-                                        "friend" -> "朋友"
-                                        "family" -> "家人"
-                                        else -> "自定义"
-                                    },
+                                    relationLabel(character.relationType),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )

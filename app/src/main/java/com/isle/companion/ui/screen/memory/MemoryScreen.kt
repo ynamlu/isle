@@ -1,5 +1,6 @@
 package com.isle.companion.ui.screen.memory
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,24 +9,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -35,22 +40,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.isle.companion.ui.theme.liquidGlass
-import com.isle.companion.ui.theme.liquidGlassSource
-import com.isle.companion.ui.theme.rememberLiquidGlassState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.isle.companion.ui.theme.isleBackground
-import com.isle.companion.ui.theme.GlassCard
-import com.isle.companion.di.appContainer
 import com.isle.companion.data.local.entity.MemoryEntity
+import com.isle.companion.di.appContainer
+import com.isle.companion.ui.theme.GlassCard
+import com.isle.companion.ui.theme.IsleRadius
+import com.isle.companion.ui.theme.isleBackground
+import com.isle.companion.ui.theme.liquidGlass
+import com.isle.companion.ui.theme.liquidGlassSource
+import com.isle.companion.ui.theme.rememberLiquidGlassState
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,14 +78,19 @@ fun MemoryScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MemoryEntity?>(null) }
     var editText by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    val weekStart = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-    val weekNew = allMemories.count { it.createdAt >= weekStart }
-    val topCategory = allMemories
-        .groupingBy { categoryLabel(it.category) }
-        .eachCount()
-        .maxByOrNull { it.value }
-        ?.key
+    val (weekNew, topCategory) = remember(allMemories) {
+        val weekStart = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+        val count = allMemories.count { it.createdAt >= weekStart }
+        val top = allMemories
+            .groupingBy { categoryLabel(it.category) }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+        count to top
+    }
 
     if (showClearConfirm) {
         AlertDialog(
@@ -104,15 +118,22 @@ fun MemoryScreen(
                     value = editText,
                     onValueChange = { editText = it },
                     label = { Text("TA 记住的事") },
+                    isError = editText.isBlank(),
+                    supportingText = if (editText.isBlank()) {
+                        { Text("记忆内容不能为空") }
+                    } else null,
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.update(memory, editText)
-                    editing = null
-                }) { Text("保存") }
+                TextButton(
+                    enabled = editText.isNotBlank(),
+                    onClick = {
+                        viewModel.update(memory, editText)
+                        editing = null
+                    }
+                ) { Text("保存") }
             },
             dismissButton = {
                 TextButton(onClick = { editing = null }) { Text("取消") }
@@ -124,6 +145,7 @@ fun MemoryScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 modifier = Modifier.liquidGlass(hazeState),
@@ -135,7 +157,7 @@ fun MemoryScreen(
                     }
                 },
                 actions = {
-                    if (memories.isNotEmpty()) {
+                    if (allMemories.isNotEmpty()) {
                         IconButton(onClick = { showClearConfirm = true }) {
                             Icon(Icons.Filled.DeleteSweep, contentDescription = "清空记忆")
                         }
@@ -144,7 +166,7 @@ fun MemoryScreen(
             )
         }
     ) { padding ->
-        if (memories.isEmpty()) {
+        if (allMemories.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -154,7 +176,7 @@ fun MemoryScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("还没有长期记忆", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = "多聊几句，TA 就会慢慢记住你的事",
                         style = MaterialTheme.typography.bodySmall,
@@ -169,8 +191,13 @@ fun MemoryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .isleBackground()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+                .liquidGlassSource(hazeState),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 12.dp,
+                bottom = padding.calculateBottomPadding() + 20.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -197,8 +224,16 @@ fun MemoryScreen(
                     value = query,
                     onValueChange = viewModel::updateQuery,
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { viewModel.updateQuery("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+                            }
+                        }
+                    } else null,
                     placeholder = { Text("搜索 TA 记住的事") },
                     singleLine = true,
+                    shape = IsleRadius.field,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -206,7 +241,7 @@ fun MemoryScreen(
             if (memories.isEmpty()) {
                 item {
                     Text(
-                        text = if (query.isBlank()) "还没有长期记忆" else "没有找到相关记忆",
+                        text = "没有找到与「${query.trim()}」相关的记忆",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -223,15 +258,22 @@ fun MemoryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(categoryLabel(memory.category)) }
-                            )
-                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(IsleRadius.chip)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = categoryLabel(memory.category),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = memory.content,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 6.dp)
+                                style = MaterialTheme.typography.bodyMedium
                             )
                         }
                         IconButton(onClick = {
@@ -240,7 +282,20 @@ fun MemoryScreen(
                         }) {
                             Icon(Icons.Filled.Edit, contentDescription = "编辑")
                         }
-                        IconButton(onClick = { viewModel.delete(memory) }) {
+                        IconButton(onClick = {
+                            viewModel.delete(memory)
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "已删除这条记忆",
+                                    actionLabel = "撤销",
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    viewModel.restore(memory)
+                                }
+                            }
+                        }) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = "删除")
                         }
                     }

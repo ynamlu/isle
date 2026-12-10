@@ -8,7 +8,14 @@
 
 ## 部署
 
-把 `share/` 整个目录上传到静态托管，使用 `index.html` 作为入口。需要一起上传 `about.html`、`style.css`、`icon.png`、`island.svg` 和 `screenshot.png`。
+把 `share/` 下的静态网页资源上传到静态托管或 Cloudflare Workers Assets，使用 `index.html` 作为入口。需要一起上传 `about.html`、`style.css`、`icon.png`、`island.svg`、`screenshot.webp` 和 `screenshot.png`（不上传 `README.md`）。
+
+页面特性：
+
+- 首页预览图优先加载 35 KB 的 `screenshot.webp`，以 `screenshot.png` 作为兼容回退；
+- 内置微信/QQ 浏览器打开引导条，提示用户点击右上角「在浏览器中打开」以正常下载 APK；
+- 按钮下方标注当前版本与系统要求（Android 8.0+，优先选 `arm64-v8a`，暂不支持 iOS）；
+- 支持 `prefers-color-scheme: dark` 深色模式与绝对路径的 Open Graph 分享卡片元标签。
 
 ## 配置二维码地址
 
